@@ -15,7 +15,7 @@ One page. The rules are in `AGENTS.md` Part A; this explains the shape so a newc
 | Invariant | `docs/ARCHITECTURE.md` | `architecture-map`, `claims` |
 | Procedure | `.agents/skills/<name>/SKILL.md` | `skills-frontmatter` |
 | Decision | `docs/adr/` + register | `adr-register` |
-| Pointer | `docs/memory/` | `memory-*` |
+| Pointer (a node in the memory graph) | `docs/memory/` | `memory-*`, including `memory-graph` |
 | Session record | `docs/sessions/` | `session-log` |
 | Approved plan | `docs/plans/` | `harness-close` |
 
@@ -44,9 +44,17 @@ The always-loaded set (`AGENTS.md`, the two adapters, `docs/memory/MEMORY.md`) i
 
 Caveman's own `docs/HONEST-NUMBERS.md` reports: the plain caveman voice saves about 3% of output tokens at the median against an "answer concisely" control and ultracave about 35%; the skill saves 0% of input tokens; `caveman-compress` cut memory files by about 46% in its fixtures; the local proxy plus skill cut input tokens by 33.2% over 54 runs. Treat the voice as a cheap extra, the compress as optional for prose, and the proxy as a per-machine choice.
 
+## Memory is a graph
+
+`docs/memory/` is an ontology, not a pile of notes. Every page is a node with a type from a closed set (decision, law, component, experiment, procedure, feedback, user, project, reference) and a `**Relations:**` line of typed edges from a closed set of eight predicates (`supersedes`, `derived_from`, `constrains`, `implements`, `depends_on`, `part_of`, `verified_by`, `related`) to other pages, skills, repository paths and ADRs. `memory-graph` refuses an unknown predicate, a target that does not resolve and a page with no edge; `--rebuild-index` writes `docs/memory/GRAPH.md`, each node with its edges and computed backlinks, so an agent follows relations instead of grepping. The vocabulary is small and closed on purpose: free-form relation names fragment, and at this size plain files with checked links do as well as a graph database. Stored inverse edges, validity dates, embeddings and automatic linking are deliberately not built.
+
+## Skills are standard Agent Skills
+
+A skill is a directory with a `SKILL.md` that follows the open specification at agentskills.io: frontmatter limited to `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools`, with detail in `references/`, code in `scripts/` and templates in `assets/`. `skills-frontmatter` refuses any other field in the repository's own skills and warns for pinned third-party ones, so a skill written with one agent loads in all of them.
+
 ## The conversation record
 
-Every session ends with `docs/sessions/session_<YYMMDDhhmm>.md` and a run of `python scripts/save_transcript.py`, which copies this project's raw transcripts out of the vendor folders (Claude, Codex, Gemini CLI, Antigravity) into `docs/sessions/raw/<host>/`. Cursor has no file export. Nothing of record lives only in a vendor's home folder. `secrets-scan` runs over the copies.
+Every session starts and ends with a run of `python scripts/save_transcript.py` (`harness-open` step 1, `harness-close` step 9) and ends with `docs/sessions/session_<YYMMDDhhmm>.md`. The script copies this project's raw transcripts out of the vendor folders (Claude, Codex, Gemini CLI, Antigravity) into `docs/sessions/raw/<host>/`: one file per Claude or Codex session, refreshed when the session resumes, and a stamped copy per change for hosts whose file names do not identify a session; the run at open sweeps in any session that ended without closing. Cursor has no file export. Nothing of record lives only in a vendor's home folder. `secrets-scan` runs over the copies.
 
 ## Agent compatibility, honestly
 

@@ -4,6 +4,12 @@ You are a coding agent (Claude Code, Codex, Antigravity, Cursor, Copilot, Gemini
 
 **The kit:** https://github.com/mattgtwk/MKC_Agentic_dev_harness (public). Its `harness/` folder mirrors the target repository root; `harness/docs/HARNESS.md` explains the result in one page. This file is `BOOTSTRAP.md` at the root of that repository; the raw URL is https://raw.githubusercontent.com/mattgtwk/MKC_Agentic_dev_harness/main/BOOTSTRAP.md.
 
+**Three things this harness always does.** Each is a rule in `AGENTS.md` Part A, enforced as that rule states: the first two by lint checks, the third by the open and close skills and the push gate on session logs. Hold them through every step below and in every session after.
+
+- **Skills follow the open Agent Skills standard (agentskills.io), never one vendor's dialect.** One folder, `.agents/skills/`; each skill is a directory with a `SKILL.md` whose frontmatter uses only the specification's fields (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`). Any skill you write or migrate follows it (`skills-frontmatter`).
+- **Memory is a typed graph (an ontology), never a pile of notes.** Every `docs/memory/` page is a node with a type and a `**Relations:**` line of typed edges to other pages, skills, repository paths and ADRs, from the closed vocabulary in `docs/memory/README.md`. The lint refuses a page with no edge (`memory-graph`) and generates `docs/memory/GRAPH.md` with the backlinks.
+- **Every agent conversation is stored in the repository.** `python scripts/save_transcript.py` copies this project's transcripts from every vendor's folder into `docs/sessions/raw/<host>/`; `harness-open` runs it at the start of every session and `harness-close` at the end.
+
 **Already a harness?** Before step 0, look for `AGENTS.md` in this folder.
 
 - No `AGENTS.md`: run the steps below.
@@ -150,7 +156,9 @@ Check: `python scripts/harness_lint.py` shows `agents-size` and `context-budget`
 
 Write the first `docs/sessions/session_<YYMMDDhhmm>.md` (read the clock; never type a stamp) describing this bootstrap, with its `## Lessons promoted` section (`- none: bootstrap` is acceptable). Run `python scripts/harness_lint.py --rebuild-index`. Fill `NEXT-STEPS.md` with the measured state.
 
-Check: `python scripts/harness_lint.py` reports 0 errors.
+If the folder already held notes, memory files or skills of its own, migrate them now. Read `docs/memory/README.md` first. Each fact goes to its owner (a rule to Part B, an invariant to the map, a decision to an ADR, the rest to a document under `docs/`); each thing an agent must know first becomes a `docs/memory/` page pointing at that owner, with typed edges to the pages, skills and files it depends on or derives from; each skill moves to `.agents/skills/<name>/` with specification frontmatter. Copy any earlier transcripts of this project into `docs/sessions/raw/<host>/`, and only this project's.
+
+Check: `python scripts/harness_lint.py` reports 0 errors, with `memory-graph` PASS, and `docs/memory/GRAPH.md` lists every page.
 
 ## 9. Prove it
 
@@ -171,6 +179,7 @@ Check: `docs/sessions/raw/<your host>/` holds this session's transcript; CI show
 
 - `caveman-compress` on `NEXT-STEPS.md` and memory pages only, never on `AGENTS.md`; run the lint after.
 - The caveman proxy, per machine, for input-side compression of logs, JSON and diffs: `npm install -g @caveman-ai/cli`, `caveman setup --install`, `caveman start`. Its own numbers: 33.2% fewer input tokens over 54 runs; the voice alone about 3% of output.
+- A Claude Code `SessionEnd` hook that runs `python scripts/save_transcript.py` saves the conversation even when a session is abandoned. It is a convenience: `harness-open` sweeps the same transcript in at the next session, for every agent.
 - A Claude Code `SessionStart` hook that prints `cat docs/memory/MEMORY.md NEXT-STEPS.md` is a convenience; the gates above are the guarantee.
 - A code knowledge graph (graphify), only for an inherited or large codebase, recurring multi-hop impact questions, or a corpus of papers or media; below that, grep is as good and cheaper. CLI only: `uv tool install graphifyy==0.9.94` (two y's), add `graphify-out/` to `.gitignore`, set `GRAPHIFY_BACKEND=none` (code only, nothing leaves the machine) and `GRAPHIFY_QUERY_LOG_DISABLE=1`, build with `graphify extract . --code-only`, refresh after a pull with `graphify update .`, ask with `graphify query "<question>"`. Never run `graphify install`, `graphify claude install`, `graphify hook install` or `--project`: they add vendor hooks to `.claude/settings.json`, scripts to the tracked `.githooks/`, always-on text to `AGENTS.md` and `~/.claude/CLAUDE.md`, and a section to `CLAUDE.md`, which fails `adapter-thin`; the kit keeps all of that out. This recipe is read from graphify's docs and source at 0.9.94 and has not been run here.
 
@@ -184,7 +193,7 @@ npx skills experimental_install     # restores .agents/skills from skills-lock.j
 
 ## What you must not do
 
-Do not create a `CONSTITUTION.md`, a long `CLAUDE.md`, or rules in any vendor file: four of the six agents never read them. Do not junction your vendor's auto-memory folder into `docs/memory/`; promote by hand at close. Do not edit `skills-lock.json` or anything under `.agents/skills/` that was installed. Do not skip the proof.
+Do not create a `CONSTITUTION.md`, a long `CLAUDE.md`, or rules in any vendor file: four of the six agents never read them. Do not junction your vendor's auto-memory folder into `docs/memory/`; promote by hand at close. Do not edit `skills-lock.json` or anything under `.agents/skills/` that was installed. Do not write a skill with vendor-only frontmatter, a memory page without typed edges, or a relation outside the vocabulary. Do not leave a conversation only in a vendor's folder, and never copy another project's transcripts in. Do not skip the proof.
 
 ## When a step fails
 
@@ -195,6 +204,7 @@ Tell the person the symptom and its cause in a sentence, offer the options, and 
 | any | Your host refuses a command as untrusted code or tampering (Claude Code auto mode does this for steps 4 and 6) | Installing third-party code and arming the guards that police you need the person's approval | (a) They press Shift+Tab to leave auto mode, and you rerun so each command comes up as a permission prompt. (b) They type it themselves with a `!` prefix in Claude Code. (c) They run it in their own terminal. Never reword the command to get past the host. |
 | 0 | `python` opens the Microsoft Store | Windows app alias | Use `py -3`. |
 | 2 | Deleting the kit clone is refused | Deleting outside the project | (a) Clone into your scratch or temp folder instead and leave it. (b) The person deletes `../_harness_kit`. |
+| 2 | `harness_lint.py --selftest` fails only on "no merge-base -> fail closed" | The environment variable `HARNESS_BASE` is set on this machine and overrides the base branch | Rerun with it unset for that command (`env -u HARNESS_BASE ...`, or `$env:HARNESS_BASE=$null` in PowerShell); tell the person it is set, because the push guard will judge pushes against that branch. |
 | 2 | A selftest fails | This machine differs from what the scripts expect | Stop and report the output to the person; do not edit the scripts. |
 | 4 | The installer installs nothing | Unquoted `*` was glob-expanded | Quote it: `'*'`. |
 | 6 | Every commit is refused after arming | The lint still fails (usually skills missing) | (a) Finish steps 4 and 5 first. (b) `git config --unset core.hooksPath` until they pass, then arm again. |

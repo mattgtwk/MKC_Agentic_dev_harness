@@ -9,12 +9,13 @@ Orient in under a minute. Read, do not act, until the banner is printed.
 
 ## Flow
 
-1. Read `docs/memory/MEMORY.md`. Open any page whose index line is relevant to the work you expect.
-2. Read `docs/ARCHITECTURE.md` (the map; note its `last_reviewed` date).
-3. Read `NEXT-STEPS.md`. Run its **Step 0** list before trusting any number in it; the previous session wrote it for you.
-4. Run `git status --short` and `git branch --show-current`.
-5. Run `python scripts/harness_lint.py`. Note the `context-budget` figure and any WARN.
-6. Confirm the voice: `caveman` is on by default; full sentences for anything persisted.
+1. Run `python scripts/save_transcript.py`. If it copies anything, an earlier session (yours or another agent's) ended without saving its conversation: `git add docs/sessions/raw` so the copies ride in this session's first commit.
+2. Read `docs/memory/MEMORY.md`. Open any page whose index line is relevant to the work you expect, then follow its `**Relations:**` edges one hop; `docs/memory/GRAPH.md` lists every node with what points at it.
+3. Read `docs/ARCHITECTURE.md` (the map; note its `last_reviewed` date).
+4. Read `NEXT-STEPS.md`. Run its **Step 0** list before trusting any number in it; the previous session wrote it for you.
+5. Run `git status --short` and `git branch --show-current`.
+6. Run `python scripts/harness_lint.py`. Note the `context-budget` figure and any WARN.
+7. Confirm the voice: `caveman` is on by default; full sentences for anything persisted.
 
 ## Print the banner
 
@@ -33,6 +34,7 @@ Pick up the first open thread in `NEXT-STEPS.md`, or ask what the work item is. 
 
 ## Completion checklist
 
-- [ ] Memory index, map and NEXT-STEPS read; Step 0 run
+- [ ] Transcripts of earlier sessions swept in (`save_transcript.py` run)
+- [ ] Memory index, map and NEXT-STEPS read; relevant pages' edges followed; Step 0 run
 - [ ] Lint run; its output quoted, not summarised from memory
 - [ ] Banner printed

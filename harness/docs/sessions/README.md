@@ -27,4 +27,4 @@ When a push changes source or tooling, the push gate (`promotions`) requires the
 
 ## Raw transcripts: `docs/sessions/raw/<host>/<YYMMDDhhmm>-<file>`
 
-Copied by `python scripts/save_transcript.py` from the Claude Code, Codex, Gemini CLI and Antigravity folders at `harness-close` step 9. Cursor has no file export; note it in the session log. Transcripts are committed as they are. `secrets-scan` runs over them; a hit blocks the commit until the secret is removed at its source and rotated.
+Copied by `python scripts/save_transcript.py` from the Claude Code, Codex, Gemini CLI and Antigravity folders at `harness-open` step 1 (which sweeps in a session that ended without closing) and `harness-close` step 9. A Claude or Codex transcript has one copy per session: when the session resumes, its newest copy is refreshed under the name it already has. Other hosts reuse file names across conversations, so each change is a new stamped copy. Cursor has no file export; note it in the session log. Transcripts are committed as they are. `secrets-scan` runs over them; a hit blocks the commit until the secret is removed at its source and rotated.

@@ -13,6 +13,7 @@ Hosts and where they write:
                ~/.gemini/antigravity-ide/brain/**          filtered by mention of this repo's path
   cursor       SQLite workspace storage; no file export. Printed as a reminder, nothing copied.
 
+A Claude or Codex transcript that grew since its last copy replaces that copy (one file per session).
 A file is copied when it was modified after .harness/last_transcript_sync (epoch seconds; absent = 0)
 and belongs to this project. Nothing is ever deleted at the source. Run by harness-close step 9.
 
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import glob
 import os
 import re
 import shutil
@@ -40,6 +42,7 @@ HOSTS: dict[str, list[str]] = {
                     ".gemini/antigravity-ide/brain/**/*"],
 }
 MARKER = Path(".harness") / "last_transcript_sync"
+UNIQUE_NAMES = ("claude", "codex")  # hosts whose transcript file name identifies one session
 
 
 def repo_root() -> Path:
@@ -98,8 +101,13 @@ def sync(root: Path, home: Path, dry_run: bool, now: float | None = None) -> tup
         if needs_filter and not mentions_repo(p, root):
             skipped.append(f"{host}: {p.name} does not mention this repo")
             continue
-        dest = root / "docs" / "sessions" / "raw" / host / f"{stamp(mtime)}-{p.name}"
-        if dest.exists() and dest.stat().st_size == p.stat().st_size:
+        raw = root / "docs" / "sessions" / "raw" / host
+        # A Claude or Codex transcript has a session-unique name and grows in place when its session resumes:
+        # refresh its newest copy, never add another. Other hosts reuse basenames across conversations
+        # (Antigravity's transcript.jsonl), so their copies keep a stamp each.
+        prior = sorted(raw.glob("?" * 10 + "-" + glob.escape(p.name))) if host in UNIQUE_NAMES else []
+        dest = prior[-1] if prior else raw / f"{stamp(mtime)}-{p.name}"
+        if dest.exists() and dest.stat().st_size == p.stat().st_size and (not prior or dest.stat().st_mtime >= mtime):
             skipped.append(f"{host}: {p.name} already copied")
             continue
         if not dry_run:
@@ -146,6 +154,26 @@ def selftest() -> int:
         case("marker written", (root / MARKER).is_file())
         copied2, skipped2 = sync(root, home, dry_run=False)
         case("second run copies nothing new", not copied2 and any("older than last sync" in s for s in skipped2))
+        src = home / ".claude/projects" / sl / "abc.jsonl"
+        src.write_text('{"type":"user"}\n{"type":"assistant"}\n', encoding="utf-8")
+        os.utime(src, (time.time() + 120, time.time() + 120))
+        sync(root, home, dry_run=False)
+        kept = list((root / "docs/sessions/raw/claude").glob("*abc.jsonl"))
+        case("resumed session refreshes its one copy", len(kept) == 1 and kept[0].stat().st_size == src.stat().st_size)
+        raw = root / "docs/sessions/raw"
+        (raw / "claude" / "2601010000-abc.jsonl").write_text("old\n", encoding="utf-8")
+        newest = sorted((raw / "claude").glob("*abc.jsonl"))[-1]
+        src.write_text('{"type":"user"}\n' * 3, encoding="utf-8")
+        os.utime(src, (time.time() + 240, time.time() + 240))
+        sync(root, home, dry_run=False)
+        case("with legacy duplicates the newest copy is the one refreshed", newest.stat().st_size == src.stat().st_size and (raw / "claude" / "2601010000-abc.jsonl").read_text(encoding="utf-8") == "old\n")
+        for n, when in (("123", 300), ("456", 400)):
+            d = home / ".gemini/antigravity-ide/brain" / n / "logs"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "transcript.jsonl").write_text(f"work in {root} {n}\n", encoding="utf-8")
+            os.utime(d / "transcript.jsonl", (time.time() + when, time.time() + when))
+        sync(root, home, dry_run=False)
+        case("two conversations sharing a basename keep a copy each", len(list((raw / "antigravity").glob("*-transcript.jsonl"))) == 2)
         case("sources untouched", (home / ".claude/projects" / sl / "abc.jsonl").is_file())
     print("SELFTEST-OK" if not bad else f"SELFTEST-FAILURES: {bad}")
     return 1 if bad else 0

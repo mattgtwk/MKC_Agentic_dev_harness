@@ -338,8 +338,8 @@ def self_test() -> int:
     bad = 0
     for label, rows, want in [
         ("a plain modification", ["12\t3\tapp/backend/src/a.py"], [(12, 3, "app/backend/src/a.py")]),
-        ("a BINARY file - git prints - -", ["-\t-\tapp/frontend/public/logo.png"],
-         [(0, 0, "app/frontend/public/logo.png")]),
+        ("a BINARY file - git prints - -", ["-\t-\tapp/frontend/public/logo.bin"],
+         [(0, 0, "app/frontend/public/logo.bin")]),
         ("an added file", ["40\t0\tapp/backend/src/new.py"], [(40, 0, "app/backend/src/new.py")]),
         ("a test file is excluded", ["5\t0\tapp/backend/tests/test_a.py"], []),
         ("a docs file is excluded", ["5\t0\tdocs/plan.md"], []),
