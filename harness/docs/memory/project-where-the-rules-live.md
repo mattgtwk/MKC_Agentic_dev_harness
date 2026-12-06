@@ -10,3 +10,5 @@ metadata:
 **Why:** Memory is read first, so a stale copy of a rule beats the truth. One home per fact means one place to fix.
 
 **Authority:** AGENTS.md#Where things live
+
+**Relations:** part_of `AGENTS.md`; derived_from ADR-0001

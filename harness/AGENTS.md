@@ -1,6 +1,6 @@
 # AGENTS.md
 
-harness-constitution v1.4.0 (kit: github.com/mattgtwk/MKC_Agentic_dev_harness). Every coding agent and every person working in this repository follows this file. Part A is the constitution and is project-agnostic; Part B is this repository. Part B may add detail and may not contradict Part A. `CLAUDE.md` and `GEMINI.md` only import this file.
+harness-constitution v1.5.0 (kit: github.com/mattgtwk/MKC_Agentic_dev_harness). Every coding agent and every person working in this repository follows this file. Part A is the constitution and is project-agnostic; Part B is this repository. Part B may add detail and may not contradict Part A. `CLAUDE.md` and `GEMINI.md` only import this file.
 
 A rule enters Part A only if it names (a) the value it adds, (b) how it is enforced, and (c) what it displaces. A rule that cannot name an enforcement says "Enforced by: convention" and means it. This file stays under 24 KB (`agents-size`); the always-loaded set (this file, the two adapters, `docs/memory/MEMORY.md`) stays under 32 KB (`context-budget`).
 
@@ -17,6 +17,7 @@ A rule enters Part A only if it names (a) the value it adds, (b) how it is enfor
 
 - **This file is canonical.** Codex, Cursor, Copilot, Antigravity and Claude Code read it natively. `CLAUDE.md` and `GEMINI.md` contain one line, `@./AGENTS.md`, and no rules. Enforced by: `adapter-thin`.
 - **Skills live in `.agents/skills/`.** Claude Code reads `.claude/skills/` and the Antigravity IDE reads `.agent/skills/`; both are gitignored junctions to `.agents/skills/`, recreated by `python scripts/harness_lint.py --doctor --relink`. A skill that exists only in a vendor folder is invisible to the other agents. Enforced by: `--doctor`; `.gitignore`.
+- **Skills follow the open Agent Skills standard (agentskills.io), never one vendor's dialect.** A skill is a directory holding `SKILL.md` whose frontmatter uses only the specification's fields: `name` (equal to the directory, lowercase with single hyphens, 64 characters or fewer), `description` (what it does and when to use it, 1024 or fewer), and optionally `license`, `compatibility`, `metadata`, `allowed-tools`. Detail goes in `references/`, code in `scripts/`, templates in `assets/`. A vendor-only field (a model, a hook, an invocation switch) goes under `metadata` or is left out, so every compliant agent can load the skill. Enforced by: `skills-frontmatter` (ERROR for this repository's skills, WARN for pinned third-party ones).
 - **Enforcement is git and CI, never a vendor hook.** Hooks make the loop fast; the pipeline makes it certain. A behaviour that must be guaranteed is a git hook check or a CI job, because those are the only mechanisms every agent shares. Enforced by: `.githooks/`; `.github/workflows/harness-gates.yml`.
 
 ### 3. Where things live
@@ -28,7 +29,7 @@ A rule enters Part A only if it names (a) the value it adds, (b) how it is enfor
 | Invariant about the code's structure | `docs/ARCHITECTURE.md` | `architecture-map`, `claims` |
 | Procedure | a skill in `.agents/skills/` | `skills-frontmatter`, `skill-refs` |
 | Decision that constrains future work | `docs/adr/NNNN-*.md` and the register | `adr-register` |
-| Pointer, preference, why-history | `docs/memory/*.md` | `memory-schema`, `memory-authority`, `memory-index` |
+| Pointer, preference, why-history: a node in the memory graph | `docs/memory/*.md` | `memory-schema`, `memory-authority`, `memory-graph`, `memory-index` |
 | Session narrative and raw transcript | `docs/sessions/` | `session-log`, `secrets-scan` |
 | Approved plan | `docs/plans/PLAN-<topic>-<YYMMDDhhmm>.md` | `harness-close` step 11 |
 | Machine-specific value or secret | the environment; never a committed file | `secrets-scan`; `.gitignore` |
@@ -65,8 +66,8 @@ A rule enters Part A only if it names (a) the value it adds, (b) how it is enfor
 |---|---|
 | `agents-present`, `agents-size`, `rule-enforcement`, `adr-refs` | this file exists with its version line, under 24 KB; every Part A rule names its enforcement; no ADR numbers in Part A |
 | `adapter-thin`, `context-budget` | adapters import only; always-loaded set under 32 KB |
-| `skill-refs`, `skills-frontmatter`, `skills-lock` | every cited skill exists; valid frontmatter and size; third-party skills pinned |
-| `memory-schema`, `memory-authority`, `memory-index` | Fact/Why/Authority, 800 B, description 150 chars, Authority resolves, index matches (`--rebuild-index`) |
+| `skill-refs`, `skills-frontmatter`, `skills-lock` | every cited skill exists; Agent Skills frontmatter (specification fields only) and size; third-party skills pinned |
+| `memory-schema`, `memory-authority`, `memory-graph`, `memory-index` | Fact/Why/Authority, 800 B, description 150 chars, Authority resolves; every page has typed edges from the closed vocabulary and every target resolves; index and graph match (`--rebuild-index`) |
 | `adr-register`, `architecture-map`, `claims` | one register row per ADR; one map with `last_reviewed` (warn after 90 days); every `verify:` claim holds |
 | `secrets-scan` | no token-shaped literals in docs or transcripts; no tracked `.env` |
 | `surface`, `one-kind`, `trailers`, `session-log`, `promotions` (`--prepush`) | `Surface:` in the first commit; product and tooling not mixed; `Review:` and `Tests:` present; `docs/sessions/` touched when source changed; every session log lists its promotions and each named owner file is in the change |
@@ -79,13 +80,14 @@ A rule enters Part A only if it names (a) the value it adds, (b) how it is enfor
 
 - **A skill is created only when the procedure was needed twice, took more than thirty minutes to work out, and is not obvious from the docs.** Below that bar it is a note in an existing skill or a memory pointer. Imported skills enter through the same gate and are pinned. Enforced by: convention; `skills-lock`.
 - **Memory is a cache, not an archive.** A page is `**Fact:**`, `**Why:**`, `**Authority:**` under 800 bytes, and its `description:` (the index line) is 150 characters or fewer, so the index stays inside the context budget; the Authority is a `path`, a `path#heading` or an `ADR-NNNN` and must resolve. Never restate a rule in memory: memory is read first, so a stale copy beats the truth. Revise in place; a hand-edited page carries `reviewed: true`. Vendor auto-memory is not a store of record: anything durable it holds is promoted into `docs/memory/` at close. Enforced by: `memory-schema`, `memory-authority`, `memory-index`.
+- **Memory is a typed graph, always (the ontology).** Every page is a node: its `type` comes from the closed set in `docs/memory/README.md`, and its `**Relations:**` line holds typed edges, each `<predicate> [[page-or-skill]]`, a backticked repository path or `ADR-NNNN`, with the predicate from the closed set there. Edges live on the source page; `--rebuild-index` generates the backlinks into `docs/memory/GRAPH.md`. Before writing a page, read the graph and link to what exists; before changing a fact, follow its edges to what depends on it. A new type or predicate is a reviewed change to the lint, never an agent's invention. Enforced by: `memory-graph` (vocabulary, every target resolves, no page without an edge); `memory-index` (graph regenerated).
 - **Promote every lesson to its owner before the work closes.** Each lesson gets a kind and an owner file, listed in the session log under `## Lessons promoted` as `- <kind> -> <owner path>` (or `- none: <reason>`); the item counts only when that file is in the same change. Naming the owner is not promoting to it. A procedure learned twice becomes a skill here. Enforced by: `promotions` at push; `harness-close` step 6.
 - **Prune on schedule.** At each retrospective a skill unused for a cycle is fixed or deleted and a drifted claim is a defect. Enforced by: the `bmad-retrospective` override in `_bmad/custom/`; convention.
 
 ### 8. Close routine and the conversation record
 
 - **A session ends only when** the self-review gate is written out; tests ran after the last edit, their output is recorded and the coverage ratchet was run over the report; `docs/ARCHITECTURE.md` matches reality; `NEXT-STEPS.md` is rewritten for the next session; decisions are in ADRs; lessons are promoted; memory pages pass and the index is rebuilt; the session log is written; transcripts are copied; the lint is clean; the plan has its Status header; the commit carries `Surface:`, `Tests:`, `Review:` and `Security:` (the optional security check's outcome, or its decline). Enforced by: `harness-close`; `--prepush` (`Security:` by convention).
-- **The conversation record lives in this repository.** Every session leaves `docs/sessions/session_<YYMMDDhhmm>.md` and, where the host exposes it, its raw transcript under `docs/sessions/raw/<host>/` via `python scripts/save_transcript.py`. Nothing of record lives only in a vendor's home folder (Claude, Codex, Gemini, Antigravity). Enforced by: `session-log` at push; `harness-close` step 9.
+- **The conversation record lives in this repository: every agent, every session, always.** Every session leaves `docs/sessions/session_<YYMMDDhhmm>.md` and, where the host exposes it, its raw transcript under `docs/sessions/raw/<host>/` via `python scripts/save_transcript.py`, which keeps one copy per Claude or Codex session and refreshes it when the session resumes (other hosts get a stamped copy per change). `harness-open` runs it first, so a session that ended without closing is swept in by the next one, whichever agent that is. Nothing of record lives only in a vendor's home folder (Claude, Codex, Gemini, Antigravity). Enforced by: `session-log` at push; `harness-open` step 1; `harness-close` step 9.
 
 ### 9. Access boundaries
 

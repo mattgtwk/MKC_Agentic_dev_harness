@@ -34,6 +34,12 @@ SKILL_MAX = 15 * 1024
 MEMORY_MAX = 800
 MEMORY_DESC_MAX = 150          # the description is the index line; long ones crowd MEMORY.md out of the context budget
 ARCH_MAX_DAYS = 90
+# The memory ontology (docs/memory/README.md): closed vocabularies, so an agent cannot invent a synonym.
+MEMORY_TYPES = ("user", "feedback", "project", "reference", "decision", "law", "component", "experiment", "procedure")
+PREDICATES = ("supersedes", "derived_from", "constrains", "implements", "depends_on", "part_of", "verified_by", "related")
+RELATED_MAX = 2                 # 'related' is the untyped fallback; more than two means the edges were not thought about
+EDGE_RE = re.compile(r"^([a-z_]+)\s+(?:\[\[([a-z0-9-]+)\]\]|`([^`]+)`|ADR-(\d{4}))$")
+SKILL_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}  # agentskills.io/specification
 BASE = os.environ.get("HARNESS_BASE", "origin/main")
 OUR_SKILLS = {"harness-open", "harness-plan", "harness-close"}
 REQUIRED_SKILLS = ("bmad-agent-pm", "caveman", "ponytail", "grill-me", "grilling")
@@ -240,6 +246,11 @@ def check_skills(root: Path, rep: Report) -> None:
         rep.err("skills-lock", ".agents/skills/ missing")
         return
     bad, third = [], []
+    try:
+        lock = json.loads(read(root / "skills-lock.json"))
+    except (OSError, ValueError):
+        lock = {}
+    locked = set(lock.get("skills") or {}) if isinstance(lock, dict) else set()
     for d in sorted(p for p in sk.iterdir() if p.is_dir()):
         if d.name not in OUR_SKILLS:
             third.append(d.name)
@@ -254,6 +265,14 @@ def check_skills(root: Path, rep: Report) -> None:
             bad.append(f"{d.name}: frontmatter name '{name}' must equal the directory and be kebab-case")
         if not desc or len(desc) > 1024:
             bad.append(f"{d.name}: description missing or over 1024 chars")
+        block = re.match(r"---[ \t]*\n(.*?)\n---[ \t]*$", text, re.S | re.M)
+        extra = sorted(set(re.findall(r"^[\"']?([^\s:#\"']+)[\"']?[ \t]*:", block.group(1) if block else "", re.M)) - SKILL_KEYS)
+        if extra:
+            msg = f"{d.name}: frontmatter field(s) {extra} are not in the Agent Skills specification (agentskills.io); put vendor extras under metadata"
+            if d.name in locked:
+                rep.warn("skills-frontmatter", msg + " (third-party; not ours to fix)")
+            else:
+                bad.append(msg)
         size = len(text.encode("utf-8"))
         if size > SKILL_MAX:
             msg = f"{d.name}: SKILL.md is {size} bytes (cap {SKILL_MAX}); move detail to references/"
@@ -311,8 +330,8 @@ def memory_page_errors(root: Path, page: Path, ids: list[int]) -> list[str]:
     for key in ("name", "description", "type"):
         if not fm.get(key):
             errs.append(f"frontmatter lacks {key}")
-    if fm.get("type") and fm["type"] not in ("user", "feedback", "project", "reference"):
-        errs.append(f"type '{fm['type']}' not in user|feedback|project|reference")
+    if fm.get("type") and fm["type"] not in MEMORY_TYPES:
+        errs.append(f"type '{fm['type']}' not in {'|'.join(MEMORY_TYPES)}")
     if len(fm.get("description", "")) > MEMORY_DESC_MAX:
         errs.append(f"description {len(fm['description'])} chars exceeds {MEMORY_DESC_MAX} (it is the index line; detail goes in the body)")
     for field in ("Fact", "Why", "Authority"):
@@ -339,7 +358,62 @@ def index_lines(pages: list[Path]) -> list[str]:
 
 def memory_pages(root: Path) -> list[Path]:
     d = root / "docs" / "memory"
-    return sorted(p for p in d.glob("*.md") if p.name not in ("MEMORY.md", "README.md")) if d.is_dir() else []
+    return sorted(p for p in d.glob("*.md") if p.name not in ("MEMORY.md", "README.md", "GRAPH.md")) if d.is_dir() else []
+
+
+def exists_exact(root: Path, rel: str) -> bool:
+    """True when rel is a relative path inside root that exists with exactly this spelling, on any filesystem."""
+    parts, p = Path(rel).parts, root
+    for part in parts:
+        if part in ("..", ".") or not p.is_dir() or part not in os.listdir(p):
+            return False
+        p = p / part
+    return bool(parts)
+
+
+def page_edges(root: Path, page: Path, ids: list[int]) -> tuple[list[tuple[str, str]], list[str]]:
+    """((predicate, target) pairs, errors) from a page's **Relations:** line. Edges live on the source page only."""
+    _, body = frontmatter(read(page))
+    found = list(re.finditer(r"^\*\*Relations:\*\*[ \t]*(.*)$", body, re.M))
+    if not found:
+        return [], ["missing **Relations:** (every page is a node with at least one typed edge)"]
+    m = found[0]
+    if len(found) > 1 or body[m.end():].split("\n", 2)[1:2] not in ([], [""]):
+        return [], ["**Relations:** must be one line, once, followed by a blank line or the end of the page (a wrapped edge would be dropped silently)"]
+    edges, errs = [], []
+    nodes = {p.stem for p in memory_pages(root)}
+    for tok in filter(None, (t.strip() for t in m.group(1).split(";"))):
+        e = EDGE_RE.match(tok)
+        if not e or e.group(1) not in PREDICATES:
+            errs.append(f"bad edge '{tok}' (grammar: <predicate> [[page-or-skill]] | `path` | ADR-NNNN; predicates: {' '.join(PREDICATES)})")
+            continue
+        pred, node, path, adr = e.groups()
+        if node and (node == page.stem or not (node in nodes or exists_exact(root, f".agents/skills/{node}/SKILL.md"))):
+            errs.append(f"edge target [[{node}]] is this page, or neither a memory page nor a skill")
+        elif path and not exists_exact(root, path):
+            errs.append(f"edge target `{path}` is not a path in this repository (relative, exact case)")
+        elif adr and int(adr) not in ids:
+            errs.append(f"edge target ADR-{adr} is not in the register")
+        else:
+            edges.append((pred, f"[[{node}]]" if node else f"`{path}`" if path else f"ADR-{adr}"))
+    if not edges and not errs:
+        errs.append("**Relations:** is empty")
+    if sum(1 for pred, _ in edges if pred == "related") > RELATED_MAX:
+        errs.append(f"more than {RELATED_MAX} 'related' edges; name the relation")
+    return edges, errs
+
+
+def graph_text(root: Path) -> str:
+    """The generated adjacency list: each node's out-edges and, computed, what points at it."""
+    ids, pages = register_ids(root), memory_pages(root)
+    out = {p.stem: page_edges(root, p, ids)[0] for p in pages}
+    lines = ["# Memory graph", "", "Generated by `python scripts/harness_lint.py --rebuild-index`; never hand-edit. One line per node: "
+             "its typed out-edges, then `<-` what points at it. Vocabulary: `docs/memory/README.md`.", ""]
+    for p in pages:
+        fm, _ = frontmatter(read(p))
+        back = [f"{pred} [[{src}]]" for src, es in out.items() for pred, tgt in es if tgt == f"[[{p.stem}]]"]
+        lines.append(f"- [[{p.stem}]] ({fm.get('type', '?')}) -> " + "; ".join(f"{a} {b}" for a, b in out[p.stem]) + (" <- " + "; ".join(back) if back else ""))
+    return "\n".join(lines) + "\n"
 
 
 def check_memory(root: Path, rep: Report) -> None:
@@ -349,10 +423,12 @@ def check_memory(root: Path, rep: Report) -> None:
         return
     ids = register_ids(root)
     pages = memory_pages(root)
-    schema, authority = [], []
+    schema, authority, graph = [], [], []
     for p in pages:
         for e in memory_page_errors(root, p, ids):
             (authority if e.startswith("Authority") else schema).append(f"{p.name}: {e}")
+        graph += [f"{p.name}: {e}" for e in page_edges(root, p, ids)[1]]
+    (rep.err if graph else rep.ok)("memory-graph", "; ".join(graph[:5]) if graph else f"{len(pages)} node(s), every edge typed and resolved")
     (rep.err if schema else rep.ok)("memory-schema", "; ".join(schema[:5]) if schema else f"{len(pages)} page(s) pass the schema")
     (rep.err if authority else rep.ok)("memory-authority", "; ".join(authority[:5]) if authority else "every Authority resolves")
     idx = d / "MEMORY.md"
@@ -363,6 +439,8 @@ def check_memory(root: Path, rep: Report) -> None:
     actual = {p.name for p in pages}
     if linked != actual:
         rep.err("memory-index", f"index drift: missing {sorted(actual - linked)}, stale {sorted(linked - actual)} (run --rebuild-index)")
+    elif not (d / "GRAPH.md").is_file() or read(d / "GRAPH.md") != graph_text(root):
+        rep.err("memory-index", "docs/memory/GRAPH.md does not match the pages' edges (run --rebuild-index)")
     else:
         rep.ok("memory-index", "index matches pages")
 
@@ -373,6 +451,7 @@ def rebuild_index(root: Path) -> Path:
     header = ("# Memory index\n\nGenerated by `python scripts/harness_lint.py --rebuild-index`; never hand-edit. "
               "One line per page, never content. Read a page when its line is relevant.\n\n")
     (d / "MEMORY.md").write_text(header + "\n".join(index_lines(memory_pages(root))) + "\n", encoding="utf-8", newline="\n")
+    (d / "GRAPH.md").write_text(graph_text(root), encoding="utf-8", newline="\n")
     return d / "MEMORY.md"
 
 
@@ -815,7 +894,7 @@ def make_fixture(root: Path, today: dt.date) -> None:
     w("docs/adr/README.md", "# Register\n\n| ID | Title | Status | Date |\n|---|---|---|---|\n| 0001 | Adopt | Accepted | 2026-01-01 |\n")
     w("docs/adr/0000-template.md", "# ADR template\n")
     w("docs/adr/0001-adopt.md", "# ADR-0001\n")
-    w("docs/memory/one.md", "---\nname: one\ndescription: a pointer\nmetadata:\n  type: project\n---\n\n**Fact:** x\n\n**Why:** y\n\n**Authority:** AGENTS.md#Where things live; ADR-0001\n")
+    w("docs/memory/one.md", "---\nname: one\ndescription: a pointer\nmetadata:\n  type: project\n---\n\n**Fact:** x\n\n**Why:** y\n\n**Authority:** AGENTS.md#Where things live; ADR-0001\n\n**Relations:** part_of `AGENTS.md`; derived_from ADR-0001; depends_on [[harness-open]]\n")
     for s in sorted(OUR_SKILLS | set(REQUIRED_SKILLS)):
         w(f".agents/skills/{s}/SKILL.md", f"---\nname: {s}\ndescription: test skill {s}\n---\n\nbody\n")
     w(".agents/skills/bmad-agent-pm/customize.toml", '[agent]\nicon = ""\nrole = ""\npersistent_facts = []\nprinciples = []\nactivation_steps_prepend = []\n')
@@ -858,10 +937,26 @@ def selftest() -> int:
         broken("cited skill missing", "skill-refs", lambda r: shutil.rmtree(r / ".agents" / "skills" / "caveman"))
         broken("skill name mismatch", "skills-frontmatter", lambda r: (r / ".agents/skills/harness-open/SKILL.md").write_text("---\nname: wrong\ndescription: d\n---\n", encoding="utf-8"))
         broken("third-party skill without lock", "skills-lock", lambda r: (r / "skills-lock.json").unlink())
-        broken("memory page over cap", "memory-schema", lambda r: (r / "docs/memory/one.md").write_text("---\nname: one\ndescription: d\nmetadata:\n  type: project\n---\n**Fact:** " + "x" * 900 + "\n**Why:** y\n**Authority:** AGENTS.md\n", encoding="utf-8"))
-        broken("memory description over cap", "memory-schema", lambda r: (r / "docs/memory/one.md").write_text("---\nname: one\ndescription: " + "x" * (MEMORY_DESC_MAX + 1) + "\nmetadata:\n  type: project\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n", encoding="utf-8"))
+        broken("memory page over cap", "memory-schema", lambda r: (r / "docs/memory/one.md").write_text("---\nname: one\ndescription: d\nmetadata:\n  type: project\n---\n**Fact:** " + "x" * 900 + "\n**Why:** y\n**Authority:** AGENTS.md\n**Relations:** part_of `AGENTS.md`\n", encoding="utf-8"))
+        broken("memory description over cap", "memory-schema", lambda r: (r / "docs/memory/one.md").write_text("---\nname: one\ndescription: " + "x" * (MEMORY_DESC_MAX + 1) + "\nmetadata:\n  type: project\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n**Relations:** part_of `AGENTS.md`\n", encoding="utf-8"))
         broken("authority dangling", "memory-authority", lambda r: (r / "docs/memory/one.md").write_text("---\nname: one\ndescription: d\nmetadata:\n  type: project\n---\n**Fact:** x\n**Why:** y\n**Authority:** docs/nope.md\n", encoding="utf-8"))
-        broken("index drift", "memory-index", lambda r: (r / "docs/memory/two.md").write_text("---\nname: two\ndescription: d\nmetadata:\n  type: project\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n", encoding="utf-8"))
+        broken("index drift", "memory-index", lambda r: (r / "docs/memory/two.md").write_text("---\nname: two\ndescription: d\nmetadata:\n  type: project\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n**Relations:** part_of `AGENTS.md`\n", encoding="utf-8"))
+        page = "---\nname: one\ndescription: d\nmetadata:\n  type: law\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n"
+        broken("page without Relations", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page, encoding="utf-8"))
+        broken("unknown predicate", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** resembles `AGENTS.md`\n", encoding="utf-8"))
+        broken("dangling edge target", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** depends_on [[nope]]\n", encoding="utf-8"))
+        broken("three 'related' edges", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** related `AGENTS.md`; related `CLAUDE.md`; related `GEMINI.md`\n", encoding="utf-8"))
+        broken("edge changed without rebuilding the graph", "memory-index", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** part_of `AGENTS.md`\n", encoding="utf-8"))
+        broken("wrapped Relations line", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** part_of `AGENTS.md`;\nresembles [[nope]]\n", encoding="utf-8"))
+        broken("edge target outside the repository", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** part_of `..`\n", encoding="utf-8"))
+        broken("edge target in the wrong case", "memory-graph", lambda r: (r / "docs/memory/one.md").write_text(page + "**Relations:** part_of `agents.md`\n", encoding="utf-8"))
+
+        def locked_vendor_key(r: Path) -> None:
+            (r / "skills-lock.json").write_text('{"skills": {"caveman": {}}}', encoding="utf-8")
+            (r / ".agents/skills/caveman/SKILL.md").write_text("---\nname: caveman\ndescription: use it --- always\n\"argument-hint\": x\n---\n", encoding="utf-8")
+        broken("vendor field in a pinned third-party skill", "skills-frontmatter", locked_vendor_key, "WARN")
+        broken("skills-lock.json that is not an object", "skills-lock", lambda r: (r / "skills-lock.json").write_text("[]", encoding="utf-8"), "PASS")
+        broken("vendor-only skill frontmatter", "skills-frontmatter", lambda r: (r / ".agents/skills/harness-open/SKILL.md").write_text("---\nname: harness-open\ndescription: d\nmodel: opus\n---\n", encoding="utf-8"))
         broken("ADR without register row", "adr-register", lambda r: (r / "docs/adr/0002-x.md").write_text("# x\n", encoding="utf-8"))
         broken("stale architecture map", "architecture-map", lambda r: (r / "docs/ARCHITECTURE.md").write_text("# Map\n\nlast_reviewed: 2026-01-01\n", encoding="utf-8"), "WARN")
         broken("two architecture maps", "architecture-map", dup_map)
@@ -869,7 +964,7 @@ def selftest() -> int:
         broken("token-shaped literal", "secrets-scan", lambda r: (r / "docs/note.md").write_text("key " + "AKIA" + "ABCDEFGHIJKLMNOP" + "\n", encoding="utf-8"))
 
         make_fixture(root, today)
-        (root / "docs/memory/two.md").write_text("---\nname: two\ndescription: second\nmetadata:\n  type: reference\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n", encoding="utf-8")
+        (root / "docs/memory/two.md").write_text("---\nname: two\ndescription: second\nmetadata:\n  type: reference\n---\n**Fact:** x\n**Why:** y\n**Authority:** AGENTS.md\n**Relations:** part_of `AGENTS.md`\n", encoding="utf-8")
         rebuild_index(root)
         case("--rebuild-index makes index match", "ERROR" not in lint(root, today).levels("memory-index"))
 
