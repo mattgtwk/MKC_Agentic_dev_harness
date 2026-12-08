@@ -50,7 +50,7 @@ Caveman's own `docs/HONEST-NUMBERS.md` reports: the plain caveman voice saves ab
 
 ## Skills are standard Agent Skills
 
-A skill is a directory with a `SKILL.md` that follows the open specification at agentskills.io: frontmatter limited to `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools`, with detail in `references/`, code in `scripts/` and templates in `assets/`. `skills-frontmatter` refuses any other field in the repository's own skills and warns for pinned third-party ones, so a skill written with one agent loads in all of them.
+A skill is a directory with a `SKILL.md` that follows the open specification at agentskills.io: frontmatter limited to `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools`, with detail in `references/`, code in `scripts/` and templates in `assets/`. `skills-frontmatter` refuses any other field in the repository's own skills and warns for pinned third-party ones, so a skill written with one agent loads in all of them. `skills-home` refuses a skill kept in a vendor folder (`.claude/skills`, `.agent/skills` as real directories) and a `memory/` folder inside a skill: lessons are pages in the memory graph.
 
 ## The conversation record
 

@@ -59,7 +59,7 @@ Edges are directed and are written on the source page only. Backlinks are comput
 
 ### Targets
 
-- `[[name]]`: a memory page in this folder, or a skill in `.agents/skills/`. Skills are nodes of the same graph.
+- `[[name]]`: a memory page in this folder, or a skill in `.agents/skills/`. Skills are nodes of the same graph, and a skill's lessons are pages here with `part_of [[skill]]`, never files inside the skill folder (`skills-home`).
 - a backticked repository path: code, a document, a test.
 - `ADR-NNNN`: a decision in the register.
 
