@@ -32,7 +32,7 @@ A check that could not run reports WARN, never PASS.
 
 | Library | Job | How it is bound to the harness |
 |---|---|---|
-| BMAD | what the work is: personas, brief, PRD, architecture, stories, build, review, retro | overrides in `_bmad/custom/*.toml` make the PM, architect and dev personas read `AGENTS.md`, the map and the memory index at activation, and make build/review/architecture/retro workflows ask for `harness-close` on completion; `--doctor` verifies every override key against the installed `customize.toml`; `bmad-project-context` writes repo facts into Part B between fences |
+| BMAD | what the work is: personas, brief, PRD, architecture, stories, build, review, retro | overrides in `_bmad/custom/*.toml` make the PM, architect and dev personas read `AGENTS.md`, the map and the memory index at activation, and make the build (both routes), review and retro workflows ask for `harness-close` on completion and the architect write an ADR and update the map for each structural decision; `--doctor` verifies every override key against the installed `customize.toml`; `bmad-project-context` writes repo facts into Part B between fences |
 | ponytail | what gets built: the laziest solution that works | the second planning stance; a rule in Part A section 4 |
 | caveman | how it is said and how much is read | voice on by default (rule in Part A section 5); `caveman-compress` for prose files; the proxy is optional per machine |
 

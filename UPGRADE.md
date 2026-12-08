@@ -20,6 +20,14 @@ You are an agent in a repository that was bootstrapped from this kit (github.com
 - **Fix.** `memory-schema` refuses a page whose `name:` differs from its file name (edges resolve by file name); `memory-index` compares the whole of `MEMORY.md`, so a changed description without `--rebuild-index` is caught; `prepush_check.py` names its own path correctly in its banner. Re-copy `scripts/prepush_check.py`, keeping your `SKIP` and `BASE`. This entry may edit records: rename a page or its `name:` so the two agree, then `python scripts/harness_lint.py --rebuild-index`.
 - Check: the lint reports `skills-home` PASS and `memory-index` PASS; all three selftests print their OK line.
 
+## v1.5.1 (2026-12-08)
+
+- **Fix.** `_bmad/custom/bmad-architecture.toml` targeted a skill BMAD 7.2 retired, so `--doctor` failed on a fresh bootstrap and its ADR-and-map instruction never ran. Delete the file and re-copy `_bmad/custom/bmad-agent-architect.toml`, whose first principle now carries that instruction.
+- **Fix.** BMAD 7.2's unattended build route, `bmad-build-auto`, had no override, so it never asked for `harness-close`. Copy `_bmad/custom/bmad-build-auto.toml`.
+- **Fix.** `harness-close` step 12 ran the push checks by hand with stdin open, where they wait for input in an agent's shell. Re-copy `.agents/skills/harness-close/SKILL.md` and `docs/HARNESS.md`.
+- Bootstrap only, nothing to apply here: `BOOTSTRAP.md` step 4 lists BMAD 7.2's module questions with recommended answers, step 6 installs the test tools in the CI line, and step 8 pushes the bootstrap commit to `main` before branch protection is applied.
+- Check: `python scripts/harness_lint.py --doctor` reports that every `_bmad/custom` override key exists in the installed `customize.toml`; the BMAD setup `--status` JSON shows `custom_unused` empty.
+
 ## v1.5.0 (2026-12-06)
 
 - **Rule.** Memory is a typed graph. Every `docs/memory/` page carries a `**Relations:**` line of typed edges (`<predicate> [[page-or-skill]]`, a backticked path or `ADR-NNNN`) from a closed set of eight predicates, and `metadata.type` gains `decision`, `law`, `component`, `experiment` and `procedure`. The new check `memory-graph` refuses an unknown predicate, a target that does not resolve and a page with no edge; `--rebuild-index` also writes `docs/memory/GRAPH.md`. Part A section 7 changes, which step 4 carries in. Re-copy `scripts/harness_lint.py`, `docs/memory/README.md` and `.agents/skills/harness-close/SKILL.md`. This entry edits records: read the new `docs/memory/README.md`, add a `**Relations:**` line to every page (the kit's own `project-where-the-rules-live` gets ``part_of `AGENTS.md`; derived_from ADR-0001``), agree the edges of each `reviewed: true` page with the person, then `python scripts/harness_lint.py --rebuild-index`.

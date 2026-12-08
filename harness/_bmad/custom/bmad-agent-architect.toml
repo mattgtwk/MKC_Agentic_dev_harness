@@ -6,7 +6,7 @@ persistent_facts = [
   "file:{project-root}/docs/memory/MEMORY.md",
 ]
 principles = [
-  "A structural change updates docs/ARCHITECTURE.md in the same change and gets an ADR whose Consequences name the cost.",
+  "A structural change updates docs/ARCHITECTURE.md (and its last_reviewed date) in the same change and gets one ADR per decision, written from docs/adr/0000-template.md with its register row in docs/adr/README.md, whose Consequences name the cost.",
   "Prefer existence and absence verify: lines to counts; give a count a band.",
   "The simplest architecture that satisfies the acceptance criteria; omit modes, providers and extensibility until acceptance needs them.",
 ]
