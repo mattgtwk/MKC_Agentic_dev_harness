@@ -21,7 +21,7 @@ Arguments: `<feature|bugfix|refactor|hotfix> <topic>`. The plan is the contract;
 3. **Ponytail stance** (`ponytail`). Does each part need to exist? Stdlib or platform before a dependency; an existing component before a new one; the shortest working diff. Each remaining abstraction gets its one-line justification.
 4. **Grill-me stance** (`grill-me`). Mandatory when the change is irreversible, outward-facing (push, deploy, external write), touches more than about ten files, or changes a contract another component consumes. One question at a time, each with a recommended answer. Update the plan with what it found.
 5. **Decide the records.** Does structure move? Then the map changes in the same change. Is a decision durable? Then an ADR, numbered next in the register.
-6. **Write the plan** to `docs/plans/PLAN-<topic>-<YYMMDDhhmm>.md` in this shape:
+6. **Write the plan** to `docs/plans/PLAN-<topic>-<YYMMDDhhmm>.md`, where `<topic>` says what is planned (`PLAN-memory-graph-migration-...`, never a generated or random name). If your host has a plan mode that keeps its own plan file (Claude Code writes one under the user's home folder with a generated name), that file is a scratch copy: write the plan here as well, and refer to this path from then on. The shape:
 
 ```
 # Plan (<type>): <topic>

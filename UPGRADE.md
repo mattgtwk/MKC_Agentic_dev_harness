@@ -13,6 +13,13 @@ You are an agent in a repository that was bootstrapped from this kit (github.com
 7. Run each entry's Check, then `python scripts/harness_lint.py --doctor --relink` and `python scripts/harness_lint.py` (0 errors).
 8. In the session log, list each entry as applied or skipped, with the reason. Branch, commit and push as for any change; it is a tooling change if a script was re-copied.
 
+## v1.6.0 (2026-12-08)
+
+- **Rule.** Skills live in `.agents/skills/` and nowhere else, and a skill holds no memory. The new check `skills-home` refuses a `.claude/skills` or `.agent/skills` that is a real directory (in CI, where the links do not exist, that means a skill was committed there) and a `memory/` folder inside one of the repository's own skills. Part A sections 2 and 7 change, which step 4 carries in. Re-copy `scripts/harness_lint.py`, `docs/memory/README.md` and `docs/HARNESS.md`. This entry may edit skills and records: follow the vendor-folder and skill-memory recipe in step 8 of the kit's `BOOTSTRAP.md`.
+- **Rule.** A plan's file name says what it plans and the plan is in the repository before work starts; a host's plan-mode file is a scratch copy. Part A section 4 changes. Re-copy `.agents/skills/harness-plan/SKILL.md`. Enforced by convention.
+- **Fix.** `memory-schema` refuses a page whose `name:` differs from its file name (edges resolve by file name); `memory-index` compares the whole of `MEMORY.md`, so a changed description without `--rebuild-index` is caught; `prepush_check.py` names its own path correctly in its banner. Re-copy `scripts/prepush_check.py`, keeping your `SKIP` and `BASE`. This entry may edit records: rename a page or its `name:` so the two agree, then `python scripts/harness_lint.py --rebuild-index`.
+- Check: the lint reports `skills-home` PASS and `memory-index` PASS; all three selftests print their OK line.
+
 ## v1.5.1 (2026-12-08)
 
 - **Fix.** `_bmad/custom/bmad-architecture.toml` targeted a skill BMAD 7.2 retired, so `--doctor` failed on a fresh bootstrap and its ADR-and-map instruction never ran. Delete the file and re-copy `_bmad/custom/bmad-agent-architect.toml`, whose first principle now carries that instruction.

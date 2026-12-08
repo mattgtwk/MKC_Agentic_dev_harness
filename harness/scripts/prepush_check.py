@@ -272,7 +272,7 @@ def report(base: str, tip: str, label: str) -> int:
         out.append("  The incumbent is usually right: it has been in production.")
 
     bar = "=" * 72
-    sys.stderr.write(f"{bar}\npre-push check (.claude/scripts/prepush_check.py)\n{bar}\n")
+    sys.stderr.write(f"{bar}\npre-push check (scripts/prepush_check.py)\n{bar}\n")
     sys.stderr.write("\n".join(out) + "\n")
     if strays and not override:
         sys.stderr.write("\nPUSH BLOCKED by RULE ONE (see above).\n")
@@ -622,7 +622,7 @@ if __name__ == "__main__":
             # exit codes. Narrowing it would drop that explanation.
             sys.stderr.write(
                 f"pre-push check: could not read the pushed refs ({exc}).\n"
-                "PUSH BLOCKED - run `python .claude/scripts/prepush_check.py` by hand.\n"
+                "PUSH BLOCKED - run `python scripts/prepush_check.py` by hand.\n"
             )
             sys.exit(2)
         if refs:
