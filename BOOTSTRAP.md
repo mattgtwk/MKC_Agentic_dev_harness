@@ -97,14 +97,45 @@ npx skills add DietrichGebert/ponytail -a codex -s ponytail -y
 npx skills add mattpocock/skills -a codex -s grill-me -s grilling -y
 ```
 
-Keep the quotes around `'*'`: an unquoted wildcard is glob-expanded by the shell and the installer silently installs nothing. Then run BMAD's setup non-interactively (it is the `bmad` skill's own script; it asks nothing when the installed modules have no pending questions, and it never touches `_bmad/custom/`):
+Keep the quotes around `'*'`: an unquoted wildcard is glob-expanded by the shell and the installer silently installs nothing. BMAD's setup (the `bmad` skill's own script) refuses to run while an installed module has an unanswered config question (`pending question ... has no answer`). List them first:
+
+```
+uv run .agents/skills/bmad/scripts/setup.py --project-root . --skill .agents/skills/bmad --root .agents/skills --list-config-questions
+```
+
+Put each question to the person with the recommended answer below (BMAD's setup never accepts them on the person's behalf), write the answers to `.bmad-help-setup-modules.toml`, add `--module-answers .bmad-help-setup-modules.toml` to the first setup command, and delete the file afterwards. The recommendations follow the harness's homes (`AGENTS.md` Part A section 3):
+
+| Module key | Recommended answer | Why |
+|---|---|---|
+| `core-tools.design_system` | the path of the project's design system, else empty | empty until the project has one |
+| `creative.record_folder` | `{project-root}/docs/creative` | documents live under `docs/` |
+| `creative.voice_guide` | empty | defaults to the record folder's voice bible |
+| `founder.record_folder` | `{project-root}/docs/company` | documents live under `docs/` |
+| `method.repo_topology` | `monorepo`, even with sibling repositories | `polyrepo` puts a shared `_bmad/` outside the repository, and nothing of record lives outside it; name siblings in Part B |
+
+```toml
+[modules."core-tools"]
+"design_system" = ""
+
+[modules."creative"]
+"record_folder" = "{project-root}/docs/creative"
+"voice_guide" = ""
+
+[modules."founder"]
+"record_folder" = "{project-root}/docs/company"
+
+[modules."method"]
+"repo_topology" = "monorepo"
+```
+
+Then run the setup (it leaves the kit's overrides in `_bmad/custom/` alone):
 
 ```
 uv run .agents/skills/bmad/scripts/setup.py --project-root . --skill .agents/skills/bmad --root .agents/skills
 uv run .agents/skills/bmad/scripts/setup.py --project-root . --skill .agents/skills/bmad --root .agents/skills --status
 ```
 
-If the status JSON lists `pending_questions`, answer them by invoking the `bmad` skill and asking it to run setup; decline any offer to update skills during bootstrap. Then `python scripts/harness_lint.py --doctor` confirms every key in `_bmad/custom/*.toml` exists in the installed `customize.toml` files. If a name differs, edit the override to the installed name and say so in the session log.
+If the status JSON still lists `pending_questions` (a module newer than this table), answer them the same way; decline any offer to update skills during bootstrap. `custom_unused` must be empty: an entry there is an override of a skill BMAD no longer ships. Then `python scripts/harness_lint.py --doctor` confirms every key in `_bmad/custom/*.toml` exists in the installed `customize.toml` files. If a name differs, edit the override to the installed name and say so in the session log.
 
 If the project has a user interface (web, app or anything with screens), also install the kit's design rulebook: `npx skills add mattgtwk/MKC_Agentic_dev_harness -a codex -s interfaces-design-bible -y`. If the project produces client-facing deliverables (reports, proposals, board papers), also install the executive-panel review: `npx skills add mattgtwk/MKC_Agentic_dev_harness -a codex -s open-executive -y`. Skip either otherwise and say which you chose in the session log.
 
@@ -134,7 +165,7 @@ Start only once step 5's check passes: the hooks run the lint, and while it fail
 git config core.hooksPath .githooks
 ```
 
-Edit `.github/workflows/harness-gates.yml`: replace `<TEST_COMMAND>`. Edit `scripts/prepush_check.py`: adjust the `SKIP` regex so tests, docs, generated files and every extension from question seven are not counted as production code (for example add `|\.(png|jpe?g|pdf|pptx|stl|3mf)$`); leave `BASE` unless the base branch is not `origin/main`. Then make the gate binding, the one manual step:
+Edit `.github/workflows/harness-gates.yml`: replace `<TEST_COMMAND>`. The runner has only the language toolchain, so install the test tools in the same line (pytest: `pip install pytest pytest-cov && pytest --cov --cov-branch --cov-report=xml`). Edit `scripts/prepush_check.py`: adjust the `SKIP` regex so tests, docs, generated files and every extension from question seven are not counted as production code (for example add `|\.(png|jpe?g|pdf|pptx|stl|3mf)$`); leave `BASE` unless the base branch is not `origin/main`. Then make the gate binding, the one manual step. Run it at the end of step 8, after the bootstrap commit is on `main`: with `enforce_admins` on, GitHub refuses a direct push to `main` once it is applied.
 
 ```
 gh api -X PUT repos/<owner>/<name>/branches/main/protection --input - <<'EOF'
@@ -158,7 +189,9 @@ Write the first `docs/sessions/session_<YYMMDDhhmm>.md` (read the clock; never t
 
 If the folder already held notes, memory files or skills of its own, migrate them now. Read `docs/memory/README.md` first. Each fact goes to its owner (a rule to Part B, an invariant to the map, a decision to an ADR, the rest to a document under `docs/`); each thing an agent must know first becomes a `docs/memory/` page pointing at that owner, with typed edges to the pages, skills and files it depends on or derives from; each skill moves to `.agents/skills/<name>/` with specification frontmatter. Copy any earlier transcripts of this project into `docs/sessions/raw/<host>/`, and only this project's.
 
-Check: `python scripts/harness_lint.py` reports 0 errors, with `memory-graph` PASS, and `docs/memory/GRAPH.md` lists every page.
+Commit everything from steps 2 to 8 as one commit of tooling and docs, with no production code, whose body carries `Tests:` (the three selftests' OK lines), `Review:` and `Security:`, and push it to `main` on the person's go; the push guard passes a range with no production files. Do not carry it into step 9's branch instead: the guard judges the whole branch, wants `Surface:` on its first commit and refuses product mixed with tooling. If the project has no tests yet, CI's Tests step is red on this commit (pytest exits 5 when it collects nothing); step 9 turns it green. Then apply the branch protection from step 6.
+
+Check: `python scripts/harness_lint.py` reports 0 errors, with `memory-graph` PASS, and `docs/memory/GRAPH.md` lists every page; `git ls-remote origin main` prints the bootstrap commit's sha.
 
 ## 9. Prove it
 
