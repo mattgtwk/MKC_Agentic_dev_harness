@@ -27,7 +27,7 @@ Twelve steps, in order. Skipping one means the branch stays open. "Update docs" 
 9. **Transcript.** `python scripts/save_transcript.py`. Confirm the copied files appear under `docs/sessions/raw/<host>/`.
 10. **Lint.** `python scripts/harness_lint.py` reports 0 errors. Fix, do not suppress.
 11. **Plan file.** The plan from `harness-plan` gets its header: `Status: done <date>` plus departures from the plan as written.
-12. **Commit.** Stage everything that belongs to this change. The message body carries `Surface: <files>`, `Tests: <command> -> <summary line>`, `Review: <outcome and rounds>`, `Security: <outcome>` (from step 1). Run `python scripts/harness_lint.py --prepush` and `python scripts/prepush_check.py` by hand to see what the push hook will say. Then stop: push only on the user's go.
+12. **Commit.** Stage everything that belongs to this change. The message body carries `Surface: <files>`, `Tests: <command> -> <summary line>`, `Review: <outcome and rounds>`, `Security: <outcome>` (from step 1). Run `python scripts/harness_lint.py --prepush` and `python scripts/prepush_check.py` by hand, with stdin closed (bash: `< /dev/null`; PowerShell: `'' | python ...`), to see what the push hook will say; with stdin open they wait for the refs git would send. Then stop: push only on the user's go.
 
 ## Completion checklist
 
